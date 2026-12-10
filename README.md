@@ -222,6 +222,41 @@ The two metrics rank the codecs differently here.
 **Use it for pixel-accurate retention** — legal archives, OCR masters,
 digitisation masters. **Do not use it** for material a person will look at, or
 below 3 bpp where it does nothing.
+### Real-scan verification (10 December 2026)
+
+The synthetic results above were checked on real scanner output:
+6 public-domain pages (Internet Archive and Wikimedia Commons/NARA),
+192 encode points, binary `holocomp6u` v6.1.0, HIC at `--speed 4`,
+WebP method 6, AVIF speed 6, JPEG 4:4:4. PSNR is RGB; SSIM is on luma.
+
+Mean PSNR (dB) at matched bitrate, colour scans only (n = 4):
+
+| bpp | normal | **archival** | WebP | AVIF | JPEG 4:4:4 |
+| --: | -----: | -----------: | ---: | ---: | ---------: |
+| 1.5 | 42.56 | — | 41.45 | 42.64 | 40.92 |
+| 2.5 | 47.36 | **48.35** | 44.19 | 45.25 | 44.71 |
+| 3.0 | 48.94 | **50.24** | 42.79 (n=1) | 43.65 (n=1) | 46.26 |
+
+**What held up:** above ~2.5 bpp, archival mode beats WebP and AVIF in
+PSNR on real scans, as on the synthetic corpus. The clearest measured
+difference is saturation: at maximum quality WebP and AVIF stop at
+43-44 dB and about 2 bpp on text pages, while HIC archival reaches
+52-57 dB spending 3-6 bpp.
+
+**What did not hold up as a general claim:** at 1-1.5 bpp AVIF is
+ahead (42.64 dB vs 42.56 at 1.5 bpp). Archival mode wins in PSNR, not
+in SSIM — at 3 bpp AVIF 0.9972, WebP 0.9962, HIC archival 0.9958 —
+and not in OCR: on printed text AVIF averaged 0.967 word accuracy
+vs 0.952 for HIC, and OCR is saturated for all codecs at ~3 bpp.
+
+**Limits:** only 6 pages; pages resized once to 1700 px wide, which
+smooths paper grain, so absolute PSNR values (~50 dB) are not
+comparable with the synthetic corpus (~37 dB) — only the margins
+between codecs on the same sample are. The JP2 reference pages were
+already slightly lossy. At 3 bpp the WebP/AVIF means rest on a single
+image, because on text-only pages they do not reach 3 bpp at maximum
+quality.
+
 
 ---
 
@@ -383,8 +418,9 @@ Sections II and VII of the current paper.
   3–13 % behind on dense foliage, and ahead of both anchors on document scans
   above 3 bpp in archival mode.
 - Archival mode trades SSIM for PSNR and is off by default for that reason.
-- The document corpus is synthetic (rendered pages plus scan effects), not real
-  scanner output.
+- The document corpus in the paper is synthetic (rendered pages plus scan
+  effects), not real scanner output. A real-scan verification on 6 pages
+  (10 December 2026) is reported in the Archival mode section above.
 - SIMD is SSE2 only. No AVX2 path, no runtime dispatch.
 - No progressive decode, no alpha channel.
 
