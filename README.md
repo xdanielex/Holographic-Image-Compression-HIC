@@ -8,16 +8,48 @@ coding: quadtree partitioning, 35 directional intra prediction modes, adaptive
 DCT-II/DST-VII selection, trellis quantisation and a context-adaptive binary
 arithmetic coder.
 
-**Current release: v6u** (`HCMPv6`) — one binary, with an optional archival mode
-for scanned documents behind a single flag. On the Kodak test set it reduces bitrate
-against JPEG by **37.1 % at equal PSNR** and **32.3 % at equal SSIM** — level with
-WebP method 6 in PSNR (−36.6 % on the same measurement), ahead of WebP in SSIM,
-and still behind AVIF.
+**Current release: v6.2.0** (`HCMPv6`) — one binary, with an optional archival mode
+for scanned documents behind a single flag. On the full 24-image Kodak test set
+(December 2026 measurement, method below) it reduces bitrate against JPEG by
+**13.5 % at equal PSNR** and **27.7 % at equal SSIM** — ahead of WebP method 6 in
+PSNR (−9.6 %), behind WebP in SSIM (−32.6 %), and still behind AVIF
+(−43.7 % / −51.0 %). Its measured strength is archival document scans above
+~2.5 bpp, where it beats WebP and AVIF in PSNR (see Archival mode).
 
 v5 remains in the repository as `src/holocomp5.cpp`; its bitstream is *not*
 compatible with v6.
 
 ---
+
+## What is new in v6.2.0 (11 December 2026)
+
+The `.hc6` format is unchanged: v6.2.0 decodes files written by earlier v6
+releases, and earlier v6 decoders read v6.2.0 files. Encoder decisions changed,
+so new encodes are not byte-identical to v6.1.0 output.
+
+- **Robustness.** The decoder distinguishes truncated input (exit code 3) from
+  corrupt input (exit code 1; 0 = success, 2 = usage error), validates the
+  header before allocating, and rejects trailing or unconsumed data. Verified
+  on 2,602 hostile inputs (truncations at every length, header bit flips,
+  random mutations, invalid CLI values): 0 crashes, 0 hangs, no invalid input
+  accepted as success.
+- **Low-bitrate quality (encoder tuning only).** On real document scans at
+  matched bitrate: **+0.18 dB PSNR at 0.75 bpp, +0.14 dB at 1.0 bpp,
+  +0.11 dB at 1.5 bpp** (42.64 dB at 1.5 bpp, level with AVIF at that
+  bitrate), and **+0.05 dB in archival mode at 2.5–3.0 bpp** with SSIM
+  unchanged. No scan regressed by more than 0.02 dB PSNR or 0.0002 SSIM at
+  any measured bitrate. On the 24 Kodak photographs the same tuning is
+  −2.28 % BD-rate (PSNR) against the previous build, improving all 24 images.
+  Reference smoothing is now on by default (`--no-refsmooth` disables it).
+  At equal *quality setting* files are slightly larger (about +2–4 %); the
+  gain is at equal bitrate.
+- **Speed.** The encoder is **24.5 % faster** and the decoder 24.2 % faster
+  than the previous tuning build (interleaved A/B, median, 6 real scans × 3
+  configurations), with byte-identical output to that build.
+
+Earlier Kodak figures in this README (−36.8 % PSNR BD-rate) could not be
+reproduced on the full 24-image set and have been replaced by the December
+2026 measurement below, with its method stated.
 
 ## Project history and scope
 
@@ -57,7 +89,7 @@ against a frozen baseline.
 | **Cross-component chroma prediction (CCLM)** | −1.2 to −2.5 % | default |
 | **Independently decodable slices** | −0.1 % | default (auto) |
 | Multi-model CCLM (MMLM) | +0.1 to +0.6 % | opt-in `--mmlm` |
-| Reference sample smoothing | −0.3 to +0.15 % | opt-in `--refsmooth` |
+| Reference sample smoothing | −0.3 to +0.15 % | default since v6.2.0 (`--no-refsmooth` to disable) |
 | PDPC | +0.7 to +1.6 % | **removed** |
 
 **CCLM.** Chroma predicted as `a·Y + b` from the collocated reconstructed luma,
@@ -85,28 +117,46 @@ used here, and are reported as negative results rather than quietly dropped.
 
 ## Measured performance
 
-Bjøntegaard delta-rate against JPEG, averaged over the Kodak set.
-**Negative is better** (less bitrate for the same quality).
+### Kodak, full 24-image set (December 2026)
+
+Bjøntegaard delta-rate against JPEG, averaged over all 24 Kodak images
+(`kodim01`–`kodim24`, 768×512). **Negative is better** (less bitrate for the
+same quality). HIC at `--speed 4`, qualities 30–97; JPEG, WebP (method 6) and
+AVIF (speed 6, still-picture, yuv420p) via ffmpeg 8.1.2. PSNR is RGB; SSIM is
+on luma (11-tap Gaussian), with the same definitions for every codec.
+BD-rate is by linear interpolation in log-bpp on the mean curve over the
+common metric range (a stated approximation, not the classic cubic fit).
 
 | Codec                    | BD-rate (PSNR) | BD-rate (SSIM) |
 | :----------------------- | -------------: | -------------: |
-| **holocomp v6u**         |    **−36.8 %** |    **−30.5 %** |
-| WebP (method 6)          |        −36.4 % |        −24.1 % |
-| AVIF (speed 6)           |        −46.4 % |        −40.6 % |
+| **holocomp v6.2.0**      |    **−13.5 %** |    **−27.7 %** |
+| WebP (method 6)          |         −9.6 % |        −32.6 % |
+| AVIF (speed 6)           |        −43.7 % |        −51.0 % |
 
-v6 is level with WebP in PSNR — the 0.4-point difference is well inside the
-spread of an eight-image set — and **6.4 points ahead in SSIM**. AVIF keeps a
-clear advantage on both metrics. All three curves were measured over a PSNR
-range that overlaps throughout, so the delta-rates are directly comparable.
+HIC is ahead of JPEG by +0.5 to +2.0 dB at matched bitrate (the margin grows
+at low bitrate) and ahead of WebP in PSNR over the measured range, behind
+WebP in SSIM. AVIF keeps a clear advantage on both metrics on photographs.
 
-Mean PSNR (dB) at matched bitrate:
+Mean HIC rate–distortion points (24 images, `--speed 4`):
 
-| bpp  | JPEG  | v6    | WebP  | AVIF  |
-| :--- | ----: | ----: | ----: | ----: |
-| 0.25 | 29.49 | 30.77 | 30.65 | 28.48 |
-| 0.50 | 28.49 | 30.52 | 30.41 | 31.19 |
-| 1.00 | 31.55 | 33.74 | 33.74 | 34.59 |
-| 1.50 | 33.64 | 35.06 | 36.09 | 36.80 |
+| quality | bpp   | PSNR (dB) | SSIM   |
+| ------: | ----: | --------: | -----: |
+|      30 | 0.375 |     30.05 | 0.8507 |
+|      45 | 0.547 |     31.57 | 0.8895 |
+|      60 | 0.717 |     32.77 | 0.9133 |
+|      75 | 1.013 |     34.51 | 0.9391 |
+|      85 | 1.419 |     36.47 | 0.9594 |
+|      92 | 2.047 |     38.91 | 0.9767 |
+|      97 | 3.268 |     42.30 | 0.9917 |
+
+`--speed 0` buys about +0.4 to +0.6 dB at matched bitrate over `--speed 4`,
+at roughly 6× the encoding time.
+
+An earlier eight-image measurement reported −36.8 % PSNR BD-rate for HIC;
+it does not reproduce on the full set under the method above (nor does the
+corresponding WebP figure), so it is no longer cited. The old matched-bitrate
+table was also internally inconsistent (JPEG PSNR falling as bitrate rose)
+and has been removed.
 
 ### Speed and runtime
 
@@ -171,8 +221,8 @@ the codec, and is not comparable across experiments.
 
 ## Archival mode for scanned documents
 
-The codec ships a single switch, **off by default**. With it off the encoder is
-**byte-for-byte identical** to plain v6 at every quality (verified 50→100).
+The codec ships a single switch, **off by default**. The `.hc6` format is the
+same with the switch on or off, and archival files decode with any v6 binary.
 
 ```bash
 holocomp6u encode --in scan.png --out scan.hc6 --doc            # archival, quality 97
@@ -249,6 +299,12 @@ in SSIM — at 3 bpp AVIF 0.9972, WebP 0.9962, HIC archival 0.9958 —
 and not in OCR: on printed text AVIF averaged 0.967 word accuracy
 vs 0.952 for HIC, and OCR is saturated for all codecs at ~3 bpp.
 
+**Update (v6.2.0, 11 December 2026):** the encoder tuning described above
+adds +0.05 dB in archival mode at 2.5–3.0 bpp (SSIM unchanged) and +0.11 dB
+at 1.5 bpp in normal mode, bringing HIC to 42.64 dB at 1.5 bpp — level with
+AVIF at that bitrate on this sample. The table above is the v6.1.0
+measurement it improves on.
+
 **Limits:** only 6 pages; pages resized once to 1700 px wide, which
 smooths paper grain, so absolute PSNR values (~50 dB) are not
 comparable with the synthetic corpus (~37 dB) — only the margins
@@ -260,28 +316,17 @@ quality.
 
 ---
 
-## Build
+## Binaries
 
-No external dependencies beyond a C++17 compiler. Image I/O uses public-domain
-`stb_image`, bundled in `third_party/`.
+holocomp is distributed as **prebuilt binaries plus documentation**; the
+source code is not published (see License). Static x86-64 binaries for Linux
+and Windows are attached to each GitHub release:
 
-```bash
-# Linux
-g++ -O3 -march=x86-64-v2 -std=c++17 -Ithird_party src/holocomp6u.cpp -lm -pthread -o holocomp6u
+- `holocomp6u-linux-x86_64`
+- `holocomp6u-win-x86_64.exe`
 
-# Windows (MSVC)
-cl /O2 /std:c++17 /EHsc /Ithird_party src\holocomp6u.cpp /Fe:holocomp6u.exe
-
-# Windows, cross-compiled from Linux
-pip install ziglang
-python3 -m ziglang c++ -O2 -std=c++17 -Ithird_party \
-    -Wno-nullability-completeness -target x86_64-windows-gnu \
-    src/holocomp6u.cpp -o holocomp6u-win-x86_64.exe
-```
-
-Prebuilt static binaries for Linux and Windows x86-64 are in `release/bin/`.
-No DLLs, no OpenCV, no FFmpeg, no external `zstd` — the previous release required
-all of these; this one requires none.
+No DLLs, no OpenCV, no FFmpeg — the binary is self-contained. SHA-256 hashes
+of the release binaries are listed in the release notes.
 
 ---
 
@@ -334,6 +379,7 @@ holocomp6u roundtrip --in foresta.jpg --out foresta.hc6 \
 | `--no-cclm` | off     | Disable cross-component chroma prediction.         |
 | `--mmlm`    | off     | Multi-model CCLM (measured as a net loss).         |
 | `--archival`| off     | Document mode: 4:4:4 + finer quant above q95.      |
+| `--no-refsmooth` | off | Disable reference smoothing (on by default since v6.2.0). |
 | `--doc`     | off     | `--archival` with quality 97.                      |
 
 Unlike v1, **block size and coefficient count are not user parameters**. They are
@@ -367,11 +413,11 @@ transmitted.**
 The format is **not compatible with v5**: `.hc5` files cannot be read by v6 and
 vice versa.
 
-Every decoded index and magnitude is bounds-checked, including the slice table.
-Fuzzing with 2 500 mutated bitstreams (truncations, bit flips, multi-byte
-corruption) produced clean rejections and **zero crashes**; AddressSanitizer runs
-clean. Encoder and decoder reconstructions are byte-identical across nine
-image × quality combinations.
+Every decoded index and magnitude is bounds-checked, including the slice table,
+and the header is validated before any allocation. The decoder distinguishes
+truncated input (exit code 3) from corrupt input (exit code 1). Testing with
+2,602 hostile inputs (truncations at every length, header bit flips, random
+mutations, invalid parameters) produced clean rejections and **zero crashes**.
 
 ---
 
@@ -410,13 +456,15 @@ Sections II and VII of the current paper.
 
 ## Known limitations
 
-- AVIF remains ahead by roughly 10 BD-rate points on both metrics.
+- AVIF remains well ahead on photographs (−43.7 % vs −13.5 % PSNR BD-rate
+  against JPEG on the full Kodak set; −51.0 % vs −27.7 % in SSIM).
 - Decoding is ~2.2× slower than WebP (79 ms vs 34 ms on 2.46 MP). Slices,
   deblocking and the colour-conversion pass are threaded and the hot loops use
   SSE2, but the arithmetic decoder itself is serial by construction.
-- Performance is uneven across content: level with WebP on the Kodak average,
-  3–13 % behind on dense foliage, and ahead of both anchors on document scans
-  above 3 bpp in archival mode.
+- Performance is uneven across content: ahead of WebP in PSNR and behind it
+  in SSIM on the Kodak average, 3–13 % behind WebP on dense foliage (earlier
+  measurement), and ahead of both anchors on document scans above ~2.5 bpp
+  in archival mode (PSNR; not SSIM, not OCR).
 - Archival mode trades SSIM for PSNR and is off by default for that reason.
 - The document corpus in the paper is synthetic (rendered pages plus scan
   effects), not real scanner output. A real-scan verification on 6 pages
